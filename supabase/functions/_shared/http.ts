@@ -1,6 +1,5 @@
 import { createClient, type User } from "npm:@supabase/supabase-js@2.119.0";
-
-const appOrigin = Deno.env.get("APP_BASE_URL");
+import { getAllowedCorsOrigin } from "./urls.ts";
 
 export function corsHeaders(request: Request): HeadersInit {
   const origin = request.headers.get("origin");
@@ -10,8 +9,12 @@ export function corsHeaders(request: Request): HeadersInit {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     Vary: "Origin",
   };
-  if (origin && appOrigin && origin === appOrigin.replace(/\/$/, "")) {
-    headers["Access-Control-Allow-Origin"] = origin;
+  const allowedOrigin = getAllowedCorsOrigin(
+    origin,
+    Deno.env.get("APP_BASE_URL"),
+  );
+  if (allowedOrigin) {
+    headers["Access-Control-Allow-Origin"] = allowedOrigin;
   }
   return headers;
 }

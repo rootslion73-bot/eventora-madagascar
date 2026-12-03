@@ -7,6 +7,7 @@ import {
   requireUser,
   userErrorStatus,
 } from "../_shared/http.ts";
+import { createPaymentReturnUrl } from "../_shared/urls.ts";
 
 type PaymentIntent = {
   payment_id: string;
@@ -120,9 +121,7 @@ Deno.serve(async (request) => {
     }
 
     const webhookUrl = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/papi-webhook`;
-    const returnUrl = new URL(appUrl.origin);
-    returnUrl.searchParams.set("payment", "return");
-    returnUrl.searchParams.set("order_id", orderId);
+    const returnUrl = createPaymentReturnUrl(appUrl, orderId);
     const profileResponse = await admin
       .from("profiles")
       .select("display_name")
