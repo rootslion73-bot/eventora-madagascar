@@ -1,3 +1,6 @@
+import PartnerDashboard from "./partner/PartnerDashboard";
+import PartnerApplicationDialog from "./partner/PartnerApplicationDialog";
+import AdminDashboard from "./admin/AdminDashboard";
 import { useEffect, useMemo, useState } from "react";
 import AuthDialog from "./auth/AuthDialog";
 import { useAuth } from "./auth/AuthProvider";
@@ -7,7 +10,7 @@ import {
   type PendingTicketOrder,
   type TicketOption,
 } from "./lib/ticketing";
-import { isSupabaseConfigured } from "./lib/supabase";
+import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import PapiPaymentActions from "./payment/PapiPaymentActions";
 import {
   createAccommodationRequest,
@@ -342,7 +345,11 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
 }
 
 function App() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, hasPartnerAccess, isPartnerLoading } = useAuth();
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [partnerOpen, setPartnerOpen] = useState(false);
+  const [partnerApplicationOpen, setPartnerApplicationOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [service, setService] = useState<Service>("Tout");
   const [demoStripVisible, setDemoStripVisible] = useState(true);
   const [query, setQuery] = useState("");
@@ -380,7 +387,34 @@ function App() {
   const [stayMessage, setStayMessage] = useState("");
   const [stayRequestLoading, setStayRequestLoading] = useState(false);
   const [tripRequestLoading, setTripRequestLoading] = useState(false);
+  useEffect(() => {
+    let active = true;
 
+    async function checkAdminAccess() {
+      if (!supabase || !user) {
+        if (active) setIsAdmin(false);
+        return;
+      }
+
+      const { data, error } = await supabase.rpc("is_admin");
+
+      if (!active) return;
+
+      if (error) {
+        console.error("Vérification admin :", error.message);
+        setIsAdmin(false);
+        return;
+      }
+
+      setIsAdmin(data === true);
+    }
+
+    void checkAdminAccess();
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
   useEffect(() => {
     if (!mobileMenuOpen) return;
 
@@ -415,22 +449,24 @@ function App() {
     ])
       .then(([events, accommodations, transportOffers]) => {
         if (!active) return;
-        const stayListings: Listing[] = accommodations.map((stay: PublishedAccommodation) => ({
-          id: stay.id,
-          title: stay.name,
-          category: "Séjour · Hébergement partenaire",
-          city: stay.city,
-          date: "CONFIRMATION PARTENAIRE",
-          price: stay.pricePerNightMGA,
-          image:
-            "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=85",
-          tag: "PARTENAIRE",
-          kind: "stay",
-          description:
-            stay.description ||
-            "Hébergement publié par un partenaire. La disponibilité doit être confirmée par ce partenaire.",
-          source: "database",
-        }));
+        const stayListings: Listing[] = accommodations.map(
+          (stay: PublishedAccommodation) => ({
+            id: stay.id,
+            title: stay.name,
+            category: "Séjour · Hébergement partenaire",
+            city: stay.city,
+            date: "CONFIRMATION PARTENAIRE",
+            price: stay.pricePerNightMGA,
+            image:
+              "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=85",
+            tag: "PARTENAIRE",
+            kind: "stay",
+            description:
+              stay.description ||
+              "Hébergement publié par un partenaire. La disponibilité doit être confirmée par ce partenaire.",
+            source: "database",
+          }),
+        );
         const tripListings: Listing[] = transportOffers.map(
           (offer: PublishedTransportOffer) => ({
             id: offer.id,
@@ -694,7 +730,11 @@ function App() {
   };
 
   const submitAccommodationRequest = async () => {
-    if (!selected || selected.kind !== "stay" || selected.source !== "database") {
+    if (
+      !selected ||
+      selected.kind !== "stay" ||
+      selected.source !== "database"
+    ) {
       setRequestSent(true);
       return;
     }
@@ -808,7 +848,13 @@ function App() {
     setCartOpen(false);
     setHeaderAction(null);
   };
+  if (adminOpen) {
+    return <AdminDashboard onClose={() => setAdminOpen(false)} />;
+  }
 
+  if (partnerOpen) {
+    return <PartnerDashboard onClose={() => setPartnerOpen(false)} />;
+  }
   return (
     <div className="min-h-screen overflow-x-clip bg-[#faf9fc] text-[#191522]">
       {demoStripVisible && (
@@ -830,7 +876,50 @@ function App() {
           </button>
         </div>
       )}
-
+      {!isPartnerLoading && hasPartnerAccess && (
+        <button
+          type="button"
+          onClick={() => setPartnerOpen(true)}
+          style={{
+            position: "fixed",
+            left: "20px",
+            bottom: "20px",
+            zIndex: 9999,
+            padding: "12px 18px",
+            borderRadius: "12px",
+            border: "none",
+            background: "#0f766e",
+            color: "white",
+            fontWeight: 700,
+            cursor: "pointer",
+            boxShadow: "0 8px 24px rgba(0,0,0,0.2)",
+          }}
+        >
+          Espace partenaire
+        </button>
+      )}
+      {isAdmin && (
+        <button
+          type="button"
+          onClick={() => setAdminOpen(true)}
+          style={{
+            position: "fixed",
+            right: "20px",
+            bottom: "20px",
+            zIndex: 9999,
+            padding: "12px 18px",
+            borderRadius: "12px",
+            border: "none",
+            background: "#6d28d9",
+            color: "white",
+            fontWeight: 700,
+            cursor: "pointer",
+            boxShadow: "0 8px 24px rgba(0,0,0,0.2)",
+          }}
+        >
+          Administration
+        </button>
+      )}
       <header className="site-header">
         <a className="brand" href="#" aria-label="Eventora, accueil">
           <span className="brand-mark">
@@ -1193,8 +1282,8 @@ function App() {
           )}
           {catalogLoadError && (
             <p className="catalog-status catalog-status-error" role="alert">
-              Le catalogue Supabase n’a pas pu être chargé : {catalogLoadError}
-              . Les offres de démonstration restent affichées.
+              Le catalogue Supabase n’a pas pu être chargé : {catalogLoadError}.
+              Les offres de démonstration restent affichées.
             </p>
           )}
           <div className="quick-searches" aria-label="Recherches fréquentes">
@@ -1242,7 +1331,10 @@ function App() {
                       loading="lazy"
                     />
                   ) : (
-                    <div className="listing-image-placeholder" aria-hidden="true">
+                    <div
+                      className="listing-image-placeholder"
+                      aria-hidden="true"
+                    >
                       <Icon name="ticket" size={34} />
                     </div>
                   )}
@@ -1272,24 +1364,24 @@ function App() {
                   </div>
                   {listing.source === "database" &&
                     listing.kind === "event" && (
-                    <div className="listing-place listing-event-location">
-                      <Icon name="pin" size={15} />
-                      {listing.venue
-                        ? `${listing.venue} · ${listing.city}`
-                        : listing.city}
-                    </div>
-                  )}
+                      <div className="listing-place listing-event-location">
+                        <Icon name="pin" size={15} />
+                        {listing.venue
+                          ? `${listing.venue} · ${listing.city}`
+                          : listing.city}
+                      </div>
+                    )}
                   {listing.source === "database" &&
                     listing.kind === "event" && (
-                    <div className="listing-place listing-stock">
-                      <Icon name="ticket" size={15} />
-                      {listing.ticketOptions?.some(
-                        (option) => option.availableQuantity > 0,
-                      )
-                        ? `${listing.ticketOptions?.reduce((sum, option) => sum + option.availableQuantity, 0)} places disponibles`
-                        : "Complet"}
-                    </div>
-                  )}
+                      <div className="listing-place listing-stock">
+                        <Icon name="ticket" size={15} />
+                        {listing.ticketOptions?.some(
+                          (option) => option.availableQuantity > 0,
+                        )
+                          ? `${listing.ticketOptions?.reduce((sum, option) => sum + option.availableQuantity, 0)} places disponibles`
+                          : "Complet"}
+                      </div>
+                    )}
                   {listing.kind === "trip" && listing.tripVehicle && (
                     <div className="listing-place trip-details">
                       <Icon name="bus" size={15} />
@@ -1339,14 +1431,13 @@ function App() {
                     </strong>
                   </div>
                   <span className="card-action">
-                    {listing.source === "database" &&
-                    listing.kind === "event"
+                    {listing.source === "database" && listing.kind === "event"
                       ? "Choisir un billet"
                       : listing.kind === "event"
-                      ? "Voir l’événement"
-                      : listing.kind === "stay"
-                        ? "Demander les disponibilités"
-                        : "Demander ce trajet"}
+                        ? "Voir l’événement"
+                        : listing.kind === "stay"
+                          ? "Demander les disponibilités"
+                          : "Demander ce trajet"}
                     <Icon name="arrow" size={16} />
                   </span>
                 </div>
@@ -1431,14 +1522,10 @@ function App() {
               setRequestSent(false);
               setPendingOrder(null);
               setOrderError(null);
-              setSelected({
-                ...listings[0],
-                id: "partner",
-                kind: "stay",
-                title: "Devenir partenaire",
-                description:
-                  "Cette version de démonstration ne collecte pas de demandes. Contactez-nous lors du lancement pour rejoindre les partenaires Eventora.",
-              });
+              setSelected(null);
+              setCartOpen(false);
+              setHeaderAction(null);
+              setPartnerApplicationOpen(true);
             }}
           >
             Devenir partenaire <Icon name="arrow" size={17} />
@@ -1471,6 +1558,15 @@ function App() {
           </span>
         </div>
       </footer>
+      {partnerApplicationOpen && (
+        <PartnerApplicationDialog
+          onClose={() => setPartnerApplicationOpen(false)}
+          onAuth={(mode) => {
+            setPartnerApplicationOpen(false);
+            openHeaderAction(mode);
+          }}
+        />
+      )}
 
       {(selected || cartOpen || headerAction) && (
         <div
@@ -1528,7 +1624,7 @@ function App() {
                           : selected.source === "database" &&
                               selected.kind === "trip"
                             ? "Demande envoyée au transporteur"
-                          : "Parcours de démonstration terminé."}
+                            : "Parcours de démonstration terminé."}
                       </strong>
                       <small>
                         {selected.source === "database" &&
@@ -1537,7 +1633,7 @@ function App() {
                           : selected.source === "database" &&
                               selected.kind === "trip"
                             ? "Le transporteur doit confirmer le tarif, l’horaire et les places. Aucun siège n’est réservé par cette demande."
-                          : "Aucune demande n’a été transmise et aucune réservation n’a été effectuée."}
+                            : "Aucune demande n’a été transmise et aucune réservation n’a été effectuée."}
                       </small>
                     </span>
                   </div>
@@ -1598,308 +1694,316 @@ function App() {
                               </select>
                             </label>
                           )}
-                    {selected.kind === "stay" &&
-                      selected.source === "database" && (
-                        <div className="stay-request-form">
-                          <div className="stay-request-grid">
-                            <label className="quantity-select">
-                              Arrivée
-                              <input
-                                type="date"
-                                value={stayCheckIn}
-                                min={dateInAntananarivo(1)}
-                                onChange={(event) =>
-                                  setStayCheckIn(event.target.value)
-                                }
-                              />
-                            </label>
-                            <label className="quantity-select">
-                              Départ
-                              <input
-                                type="date"
-                                value={stayCheckOut}
-                                min={addCalendarDays(
-                                  stayCheckIn || dateInAntananarivo(),
-                                  1,
-                                )}
-                                onChange={(event) =>
-                                  setStayCheckOut(event.target.value)
-                                }
-                              />
-                            </label>
-                            <label className="quantity-select">
-                              Voyageurs
-                              <select
-                                value={stayGuests}
-                                onChange={(event) =>
-                                  setStayGuests(Number(event.target.value))
-                                }
-                              >
-                                {Array.from({ length: 20 }, (_, index) => index + 1).map(
-                                  (count) => (
-                                    <option key={count} value={count}>
-                                      {count} voyageur{count === 1 ? "" : "s"}
-                                    </option>
-                                  ),
-                                )}
-                              </select>
-                            </label>
-                            <label className="quantity-select">
-                              Budget maximum
-                              <input
-                                type="number"
-                                min="0"
-                                step="5000"
-                                value={stayBudget}
-                                onChange={(event) =>
-                                  setStayBudget(Number(event.target.value))
-                                }
-                              />
-                            </label>
-                          </div>
-                          <label className="quantity-select">
-                            Message au partenaire
-                            <textarea
-                              value={stayMessage}
-                              maxLength={500}
-                              onChange={(event) =>
-                                setStayMessage(event.target.value)
-                              }
-                              placeholder="Précisez vos besoins, horaires ou préférences."
-                            />
-                          </label>
-                        </div>
-                      )}
-                    {selected.kind === "trip" &&
-                      selected.source === "database" && (
-                        <div className="stay-request-form">
-                          <div className="notice-box">
-                            <Icon name="bus" />
-                            <span>
-                              <strong>Départ proposé · {selected.date}</strong>
-                              <small>
-                                Le transporteur confirmera le départ et les
-                                places. Cette demande ne réserve aucun siège.
-                              </small>
-                            </span>
-                          </div>
-                          {(selected.tripBaggage ||
-                            selected.tripConditions) && (
-                            <div className="trip-request-conditions">
-                              {selected.tripBaggage && (
-                                <p>
-                                  <strong>Bagages :</strong>{" "}
-                                  {selected.tripBaggage}
-                                </p>
-                              )}
-                              {selected.tripConditions && (
-                                <p>
-                                  <strong>Conditions :</strong>{" "}
-                                  {selected.tripConditions}
-                                </p>
-                              )}
+                        {selected.kind === "stay" &&
+                          selected.source === "database" && (
+                            <div className="stay-request-form">
+                              <div className="stay-request-grid">
+                                <label className="quantity-select">
+                                  Arrivée
+                                  <input
+                                    type="date"
+                                    value={stayCheckIn}
+                                    min={dateInAntananarivo(1)}
+                                    onChange={(event) =>
+                                      setStayCheckIn(event.target.value)
+                                    }
+                                  />
+                                </label>
+                                <label className="quantity-select">
+                                  Départ
+                                  <input
+                                    type="date"
+                                    value={stayCheckOut}
+                                    min={addCalendarDays(
+                                      stayCheckIn || dateInAntananarivo(),
+                                      1,
+                                    )}
+                                    onChange={(event) =>
+                                      setStayCheckOut(event.target.value)
+                                    }
+                                  />
+                                </label>
+                                <label className="quantity-select">
+                                  Voyageurs
+                                  <select
+                                    value={stayGuests}
+                                    onChange={(event) =>
+                                      setStayGuests(Number(event.target.value))
+                                    }
+                                  >
+                                    {Array.from(
+                                      { length: 20 },
+                                      (_, index) => index + 1,
+                                    ).map((count) => (
+                                      <option key={count} value={count}>
+                                        {count} voyageur{count === 1 ? "" : "s"}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                                <label className="quantity-select">
+                                  Budget maximum
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="5000"
+                                    value={stayBudget}
+                                    onChange={(event) =>
+                                      setStayBudget(Number(event.target.value))
+                                    }
+                                  />
+                                </label>
+                              </div>
+                              <label className="quantity-select">
+                                Message au partenaire
+                                <textarea
+                                  value={stayMessage}
+                                  maxLength={500}
+                                  onChange={(event) =>
+                                    setStayMessage(event.target.value)
+                                  }
+                                  placeholder="Précisez vos besoins, horaires ou préférences."
+                                />
+                              </label>
                             </div>
                           )}
-                          <div className="stay-request-grid">
+                        {selected.kind === "trip" &&
+                          selected.source === "database" && (
+                            <div className="stay-request-form">
+                              <div className="notice-box">
+                                <Icon name="bus" />
+                                <span>
+                                  <strong>
+                                    Départ proposé · {selected.date}
+                                  </strong>
+                                  <small>
+                                    Le transporteur confirmera le départ et les
+                                    places. Cette demande ne réserve aucun
+                                    siège.
+                                  </small>
+                                </span>
+                              </div>
+                              {(selected.tripBaggage ||
+                                selected.tripConditions) && (
+                                <div className="trip-request-conditions">
+                                  {selected.tripBaggage && (
+                                    <p>
+                                      <strong>Bagages :</strong>{" "}
+                                      {selected.tripBaggage}
+                                    </p>
+                                  )}
+                                  {selected.tripConditions && (
+                                    <p>
+                                      <strong>Conditions :</strong>{" "}
+                                      {selected.tripConditions}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                              <div className="stay-request-grid">
+                                <label className="quantity-select">
+                                  Passagers
+                                  <select
+                                    value={stayGuests}
+                                    onChange={(event) =>
+                                      setStayGuests(Number(event.target.value))
+                                    }
+                                  >
+                                    {Array.from(
+                                      { length: 20 },
+                                      (_, index) => index + 1,
+                                    ).map((count) => (
+                                      <option key={count} value={count}>
+                                        {count} passager{count === 1 ? "" : "s"}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                                <label className="quantity-select">
+                                  Budget maximum par passager
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="5000"
+                                    value={stayBudget}
+                                    onChange={(event) =>
+                                      setStayBudget(Number(event.target.value))
+                                    }
+                                  />
+                                </label>
+                              </div>
+                              <label className="quantity-select">
+                                Message au transporteur
+                                <textarea
+                                  value={stayMessage}
+                                  maxLength={500}
+                                  onChange={(event) =>
+                                    setStayMessage(event.target.value)
+                                  }
+                                  placeholder="Précisez vos besoins ou contraintes de voyage."
+                                />
+                              </label>
+                            </div>
+                          )}
+                        {selected.id !== "partner" && (
+                          <div className="dialog-price">
+                            <span>
+                              {selected.source === "database" &&
+                              selected.kind === "stay"
+                                ? "Tarif indicatif / nuit"
+                                : selected.source === "database" &&
+                                    selected.kind === "trip"
+                                  ? "Tarif indicatif / passager"
+                                  : selected.source === "database"
+                                    ? (selectedTicketOption?.name ??
+                                      "Catégorie")
+                                    : selected.kind === "stay"
+                                      ? "Prix indicatif / nuit"
+                                      : selected.kind === "trip"
+                                        ? "Prix indicatif"
+                                        : "Billet de démonstration"}
+                            </span>
+                            <strong>
+                              {formatMGA(
+                                selectedTicketOption?.priceMGA ??
+                                  selected.price,
+                              )}
+                            </strong>
+                          </div>
+                        )}
+                        {selected.kind === "event" &&
+                          selected.source !== "database" && (
                             <label className="quantity-select">
-                              Passagers
+                              Nombre de billets
                               <select
-                                value={stayGuests}
+                                value={ticketQuantity}
                                 onChange={(event) =>
-                                  setStayGuests(Number(event.target.value))
+                                  setTicketQuantity(Number(event.target.value))
                                 }
                               >
-                                {Array.from({ length: 20 }, (_, index) => index + 1).map(
-                                  (count) => (
-                                    <option key={count} value={count}>
-                                      {count} passager{count === 1 ? "" : "s"}
-                                    </option>
-                                  ),
-                                )}
+                                <option value="1">1 billet</option>
+                                <option value="2">2 billets</option>
+                                <option value="3">3 billets</option>
+                                <option value="4">4 billets</option>
                               </select>
                             </label>
-                            <label className="quantity-select">
-                              Budget maximum par passager
-                              <input
-                                type="number"
-                                min="0"
-                                step="5000"
-                                value={stayBudget}
-                                onChange={(event) =>
-                                  setStayBudget(Number(event.target.value))
-                                }
-                              />
-                            </label>
-                          </div>
-                          <label className="quantity-select">
-                            Message au transporteur
-                            <textarea
-                              value={stayMessage}
-                              maxLength={500}
-                              onChange={(event) =>
-                                setStayMessage(event.target.value)
-                              }
-                              placeholder="Précisez vos besoins ou contraintes de voyage."
-                            />
-                          </label>
-                        </div>
-                      )}
-                    {selected.id !== "partner" && (
-                      <div className="dialog-price">
-                        <span>
-                          {selected.source === "database" &&
-                          selected.kind === "stay"
-                            ? "Tarif indicatif / nuit"
-                            : selected.source === "database" &&
-                                selected.kind === "trip"
-                              ? "Tarif indicatif / passager"
-                              : selected.source === "database"
-                              ? selectedTicketOption?.name ?? "Catégorie"
-                            : selected.kind === "stay"
-                              ? "Prix indicatif / nuit"
-                              : selected.kind === "trip"
-                                ? "Prix indicatif"
-                                : "Billet de démonstration"}
-                        </span>
-                        <strong>
-                          {formatMGA(
-                            selectedTicketOption?.priceMGA ?? selected.price,
                           )}
-                        </strong>
-                      </div>
-                    )}
-                    {selected.kind === "event" &&
-                      selected.source !== "database" && (
-                      <label className="quantity-select">
-                        Nombre de billets
-                        <select
-                          value={ticketQuantity}
-                          onChange={(event) =>
-                            setTicketQuantity(Number(event.target.value))
+                        {selected.kind === "event" &&
+                          selected.source === "database" && (
+                            <label className="quantity-select">
+                              Nombre de billets · {selectedTicketAvailability}{" "}
+                              disponible
+                              {selectedTicketAvailability === 1 ? "" : "s"}
+                              <select
+                                value={ticketQuantity}
+                                onChange={(event) =>
+                                  setTicketQuantity(Number(event.target.value))
+                                }
+                                disabled={maxTicketQuantity === 0}
+                              >
+                                {Array.from(
+                                  { length: maxTicketQuantity },
+                                  (_, index) => index + 1,
+                                ).map((quantity) => (
+                                  <option key={quantity} value={quantity}>
+                                    {quantity} billet{quantity === 1 ? "" : "s"}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                        {orderError && (
+                          <p className="auth-feedback auth-error" role="alert">
+                            {orderError}
+                          </p>
+                        )}
+                        <div className="notice-box">
+                          <Icon name="spark" />
+                          <span>
+                            <strong>
+                              {selected.source === "database" &&
+                              selected.kind === "stay"
+                                ? "Demande partenaire · aucune confirmation"
+                                : selected.source === "database" &&
+                                    selected.kind === "trip"
+                                  ? "Demande transporteur · aucun siège réservé"
+                                  : selected.source === "database"
+                                    ? "Commande en attente, aucun paiement"
+                                    : "Aucune confirmation réelle"}
+                            </strong>
+                            <small>
+                              {selected.source === "database" &&
+                              selected.kind === "stay"
+                                ? "Aucun hébergement n’est présenté comme disponible : le partenaire doit vérifier les dates et confirmer la demande."
+                                : selected.source === "database" &&
+                                    selected.kind === "trip"
+                                  ? "Le prix, l’horaire et les places doivent être confirmés manuellement par le transporteur. Aucune réservation automatique n’est effectuée."
+                                  : selected.source === "database"
+                                    ? "Le stock est retenu jusqu’à l’expiration de la commande. Aucun billet QR n’est créé avant confirmation officielle du paiement par le serveur."
+                                    : selected.kind === "event"
+                                      ? "Cette démo n’accepte aucun paiement et ne génère pas de billet."
+                                      : "Les disponibilités et demandes doivent être confirmées par un partenaire réel."}
+                            </small>
+                          </span>
+                        </div>
+                        <button
+                          className="dialog-primary"
+                          type="button"
+                          disabled={
+                            creatingOrder ||
+                            stayRequestLoading ||
+                            tripRequestLoading ||
+                            (selected.source === "database" &&
+                              selected.kind === "event" &&
+                              (selectedTicketAvailability === 0 ||
+                                !ticketTypeId))
                           }
-                        >
-                          <option value="1">1 billet</option>
-                          <option value="2">2 billets</option>
-                          <option value="3">3 billets</option>
-                          <option value="4">4 billets</option>
-                        </select>
-                      </label>
-                    )}
-                    {selected.kind === "event" &&
-                      selected.source === "database" && (
-                        <label className="quantity-select">
-                          Nombre de billets · {selectedTicketAvailability}{" "}
-                          disponible
-                          {selectedTicketAvailability === 1 ? "" : "s"}
-                          <select
-                            value={ticketQuantity}
-                            onChange={(event) =>
-                              setTicketQuantity(Number(event.target.value))
+                          onClick={() => {
+                            if (
+                              selected.kind === "event" &&
+                              selected.source === "database"
+                            ) {
+                              void createTicketOrder();
+                            } else if (
+                              selected.kind === "stay" &&
+                              selected.source === "database"
+                            ) {
+                              void submitAccommodationRequest();
+                            } else if (
+                              selected.kind === "trip" &&
+                              selected.source === "database"
+                            ) {
+                              void submitTransportRequest();
+                            } else if (selected.kind === "event") {
+                              addToCart(selected);
+                            } else {
+                              setRequestSent(true);
                             }
-                            disabled={maxTicketQuantity === 0}
-                          >
-                            {Array.from(
-                              { length: maxTicketQuantity },
-                              (_, index) => index + 1,
-                            ).map((quantity) => (
-                              <option key={quantity} value={quantity}>
-                                {quantity} billet{quantity === 1 ? "" : "s"}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                    {orderError && (
-                      <p className="auth-feedback auth-error" role="alert">
-                        {orderError}
-                      </p>
-                    )}
-                    <div className="notice-box">
-                      <Icon name="spark" />
-                      <span>
-                        <strong>
-                          {selected.source === "database" &&
-                          selected.kind === "stay"
-                            ? "Demande partenaire · aucune confirmation"
-                            : selected.source === "database" &&
-                                selected.kind === "trip"
-                              ? "Demande transporteur · aucun siège réservé"
-                            : selected.source === "database"
-                              ? "Commande en attente, aucun paiement"
-                            : "Aucune confirmation réelle"}
-                        </strong>
-                        <small>
-                          {selected.source === "database" &&
-                          selected.kind === "stay"
-                            ? "Aucun hébergement n’est présenté comme disponible : le partenaire doit vérifier les dates et confirmer la demande."
-                            : selected.source === "database" &&
-                                selected.kind === "trip"
-                              ? "Le prix, l’horaire et les places doivent être confirmés manuellement par le transporteur. Aucune réservation automatique n’est effectuée."
-                            : selected.source === "database"
-                              ? "Le stock est retenu jusqu’à l’expiration de la commande. Aucun billet QR n’est créé avant confirmation officielle du paiement par le serveur."
-                            : selected.kind === "event"
-                              ? "Cette démo n’accepte aucun paiement et ne génère pas de billet."
-                              : "Les disponibilités et demandes doivent être confirmées par un partenaire réel."}
-                        </small>
-                      </span>
-                    </div>
-                    <button
-                      className="dialog-primary"
-                      type="button"
-                      disabled={
-                        creatingOrder ||
-                        stayRequestLoading ||
-                        tripRequestLoading ||
-                        (selected.source === "database" &&
-                          selected.kind === "event" &&
-                          (selectedTicketAvailability === 0 || !ticketTypeId))
-                      }
-                      onClick={() => {
-                        if (
-                          selected.kind === "event" &&
-                          selected.source === "database"
-                        ) {
-                          void createTicketOrder();
-                        } else if (
-                          selected.kind === "stay" &&
-                          selected.source === "database"
-                        ) {
-                          void submitAccommodationRequest();
-                        } else if (
-                          selected.kind === "trip" &&
-                          selected.source === "database"
-                        ) {
-                          void submitTransportRequest();
-                        } else if (selected.kind === "event") {
-                          addToCart(selected);
-                        } else {
-                          setRequestSent(true);
-                        }
-                      }}
-                    >
-                      {creatingOrder
-                        ? "Création de la commande…"
-                        : stayRequestLoading
-                          ? "Envoi de la demande…"
-                        : tripRequestLoading
-                          ? "Envoi de la demande…"
-                        : selected.source === "database"
-                          ? selected.kind === "stay"
-                            ? user
-                              ? "Envoyer la demande au partenaire"
-                              : "Se connecter pour demander"
-                            : selected.kind === "trip"
-                              ? user
-                                ? "Envoyer la demande au transporteur"
-                                : "Se connecter pour demander"
-                            : user
-                              ? "Créer une commande en attente"
-                              : "Se connecter pour commander"
-                          : selected.kind === "event"
-                            ? "Ajouter au panier de démonstration"
-                            : "Simuler une demande"}
-                      <Icon name="arrow" size={17} />
-                    </button>
+                          }}
+                        >
+                          {creatingOrder
+                            ? "Création de la commande…"
+                            : stayRequestLoading
+                              ? "Envoi de la demande…"
+                              : tripRequestLoading
+                                ? "Envoi de la demande…"
+                                : selected.source === "database"
+                                  ? selected.kind === "stay"
+                                    ? user
+                                      ? "Envoyer la demande au partenaire"
+                                      : "Se connecter pour demander"
+                                    : selected.kind === "trip"
+                                      ? user
+                                        ? "Envoyer la demande au transporteur"
+                                        : "Se connecter pour demander"
+                                      : user
+                                        ? "Créer une commande en attente"
+                                        : "Se connecter pour commander"
+                                  : selected.kind === "event"
+                                    ? "Ajouter au panier de démonstration"
+                                    : "Simuler une demande"}
+                          <Icon name="arrow" size={17} />
+                        </button>
                       </>
                     )}
                   </>
@@ -1911,9 +2015,7 @@ function App() {
                   <div className="dialog-eyebrow">
                     <span className="demo-dot" /> AIDE EVENTORA
                   </div>
-                  <h2 id="dialog-title">
-                    Comment pouvons-nous vous aider ?
-                  </h2>
+                  <h2 id="dialog-title">Comment pouvons-nous vous aider ?</h2>
                   <div className="help-topics">
                     <div>
                       <strong>Les offres sont-elles réelles ?</strong>

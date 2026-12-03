@@ -54,12 +54,12 @@ Pour vérifier la version de production : exécuter `npm run build`, puis `npm r
    ```
 
 6. Exécuter [`supabase/migrations/20261115020000_papi_payments.sql`](./supabase/migrations/20261115020000_papi_payments.sql) après les migrations des étapes 2 et 3.
-7. Dans le SQL Editor, exécuter dans l’ordre [`supabase/migrations/20261116030000_accommodation_requests.sql`](./supabase/migrations/20261116030000_accommodation_requests.sql), [`supabase/migrations/20261116040000_payment_retries.sql`](./supabase/migrations/20261116040000_payment_retries.sql), puis [`supabase/migrations/20261116050000_transport_requests.sql`](./supabase/migrations/20261116050000_transport_requests.sql). Si vous gérez déjà l’historique des migrations avec la CLI, vérifiez que les migrations exécutées manuellement sont enregistrées avant d’utiliser `supabase db push`.
+7. Dans le SQL Editor, exécuter dans l’ordre [`supabase/migrations/20261116030000_accommodation_requests.sql`](./supabase/migrations/20261116030000_accommodation_requests.sql), [`supabase/migrations/20261116040000_payment_retries.sql`](./supabase/migrations/20261116040000_payment_retries.sql), [`supabase/migrations/20261116050000_transport_requests.sql`](./supabase/migrations/20261116050000_transport_requests.sql), puis [`supabase/migrations/20261116060000_admin_partner_workflows.sql`](./supabase/migrations/20261116060000_admin_partner_workflows.sql). Cette dernière migration permet aux administrateurs d’approuver les candidatures (et d’accorder le rôle partenaire) et d’examiner les offres de transport. Si vous gérez déjà l’historique des migrations avec la CLI, vérifiez que les migrations exécutées manuellement sont enregistrées avant d’utiliser `supabase db push`.
 8. Redémarrer `npm run dev`. Les comptes sont conservés par Supabase. Si le catalogue affiche une erreur de colonne manquante, vérifier que les migrations ont été exécutées dans l'ordre.
 
 ### Tester une commande en attente
 
-L'interface partenaire n'est pas encore construite. Pour tester dans un projet sandbox, un administrateur peut créer un événement et un tarif de test depuis le SQL Editor. Remplacer l'adresse de compte avant d'exécuter :
+L’interface partenaire permet de déposer une candidature depuis le site et de gérer des brouillons d’événements après approbation par un administrateur. Pour tester une commande dans un projet sandbox, un administrateur peut créer un événement publié et un tarif de test depuis le SQL Editor. Remplacer l'adresse de compte avant d'exécuter :
 
 ```sql
 with owner as (
